@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Village &amp; Family Records</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:15px/1.4 system-ui,sans-serif;background:#fff8f6;color:#241916}
+header,main,nav{max-width:760px;margin:auto;padding:12px}
+h1{margin:0;font-size:22px;color:#781f00}
+nav,.row{display:flex;gap:8px;flex-wrap:wrap}
+button,input,select{font:inherit;padding:10px;border:1px solid #8b716a;border-radius:6px;background:#fff;color:inherit}
+button{cursor:pointer}
+button.on,button.main{background:#781f00;color:#fff}
+.row{margin:8px 0}.row input[type=search]{flex:1;min-width:160px}
+article{background:#fff;border:1px solid #dec0b7;border-radius:8px;padding:10px;margin-bottom:8px}
+article b{font-size:16px}
+article a{color:#006a63;margin-right:14px}
+form{display:grid;gap:10px}label{display:grid;gap:4px}
+</style>
+</head>
+<body>
+<header><h1>AOR Survey, Sector 04</h1>Village &amp; Family Register</header>
+<nav><button id="tList" class="on">Records</button><button id="tAdd">New survey</button><button id="tMap">AOR map</button></nav>
+<main>
+<section id="list">
+  <div class="row"><input id="q" type="search" placeholder="Search name, occupation, reg. no."><select id="v"></select></div>
+  <div class="row"><button id="kml">Download KML</button><button id="backup">Download backup</button><button id="restore">Restore backup</button><input id="file" type="file" accept=".json" hidden></div>
+  <p id="count"></p>
+  <div id="rows"></div>
+</section>
+<form id="form" hidden>
+  <label>Head of family<input name="name" required></label>
+  <label>Village<input name="village" required></label>
+  <label>Occupation<input name="job"></label>
+  <label>Members<input name="mem" type="number" min="1" required></label>
+  <label>Vehicle type<input name="vehicle"></label>
+  <label>Registration no.<input name="reg"></label>
+  <label>Latitude<input name="lat" type="number" step="any" min="-90" max="90" required></label>
+  <label>Longitude<input name="lng" type="number" step="any" min="-180" max="180" required></label>
+  <button type="button" id="gps">Use my location</button>
+  <button class="main">Save household</button>
+</form>
+<section id="map" hidden>
+  <div class="row"><select id="pick" aria-label="Household"></select></div>
+  <iframe id="frame" title="Satellite map" style="width:100%;height:60vh;border:0;border-radius:8px"></iframe>
+  <p>To see all pins together, download the KML from Records and open it in Google Earth (on the web: New, then import the file).</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEYS=['name','village','job','mem','vehicle','reg','lat','lng'];
+let data=[
+ ['Mahendra Singh','Pokhran East','Agriculture',6,'Tractor','RJ-42-CA-1842',26.9157,71.9149],
+ ['Rameshwar Bishnoi','Pokhran East','Shopkeeper',4,'Two-Wheeler','RJ-15-SB-4410',26.9168,71.9161],
+ ['Bhawani Dan Charan','Ramdevra','Transport',7,'Pickup','RJ-42-GA-0921',27.0084,71.9231],
+ ['Sumer Khan Manganiyar','Ramdevra','Artisan',5,'None','',27.0092,71.9245],
+ ['Kishan Lal Prajapat','Nachna','Dairy',8,'Jeep / SUV','RJ-15-UA-7734',27.4981,71.7185],
+ ['Narpat Singh Bhati','Nachna','Govt. Service',3,'Two-Wheeler','RJ-15-MC-3109',27.4976,71.7192]
+].map(a=>Object.fromEntries(KEYS.map((k,i)=>[k,a[i]])));
+try{const s=JSON.parse(localStorage.getItem('households'));if(Array.isArray(s))data=s}catch(e){}
+const save=()=>{try{localStorage.setItem('households',JSON.stringify(data))}catch(e){alert('Could not save in this browser. Download a backup.')}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+function villages(){
+  const cur=$('v').value;
+  $('v').innerHTML='<option value="">All villages</option>'+[...new Set(data.map(d=>d.village))].map(x=>`<option>${esc(x)}</option>`).join('');
+  $('v').value=cur;
+}
+const shown=()=>{const q=$('q').value.toLowerCase(),v=$('v').value;
+  return data.filter(d=>(!v||d.village===v)&&KEYS.slice(0,6).some(k=>String(d[k]).toLowerCase().includes(q)))};
+function render(){
+  const list=shown();
+  $('count').textContent=`Showing ${list.length} of ${data.length} households`;
+  $('rows').innerHTML=list.map(d=>`<article><b>${esc(d.name)}</b><br>${esc(d.village)}, ${esc(d.job)}. Members: ${esc(d.mem)}<br>${esc(d.vehicle)} ${esc(d.reg)}<br><a target="_blank" rel="noopener" href="https://earth.google.com/web/search/${Number(d.lat)},${Number(d.lng)}">Open in Google Earth</a><a href="#" data-i="${data.indexOf(d)}">Delete</a></article>`).join('');
+}
+function download(name,text,type){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
+}
+function tab(t){for(const [s,b,n] of [['list','tList','list'],['form','tAdd','add'],['map','tMap','map']]){$(s).hidden=t!==n;$(b).classList.toggle('on',t===n)}}
+function show(){const d=data[$('pick').value];if(d)$('frame').src=`https://maps.google.com/maps?q=${Number(d.lat)},${Number(d.lng)}&t=k&z=17&output=embed`;else $('frame').removeAttribute('src')}
+$('tList').onclick=()=>tab('list');$('tAdd').onclick=()=>tab('add');
+$('tMap').onclick=()=>{$('pick').innerHTML=data.map((d,i)=>`<option value="${i}">${esc(d.name)}, ${esc(d.village)}</option>`).join('');tab('map');show()};
+$('pick').onchange=show;
+$('q').oninput=$('v').onchange=render;
+$('rows').onclick=e=>{const i=e.target.dataset.i;if(i===undefined)return;e.preventDefault();
+  if(confirm('Delete '+data[i].name+'?')){data.splice(i,1);save();villages();render()}};
+$('form').onsubmit=e=>{e.preventDefault();data.push(Object.fromEntries(new FormData(e.target)));save();e.target.reset();villages();render();tab('list')};
+$('gps').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{$('form').lat.value=p.coords.latitude.toFixed(5);$('form').lng.value=p.coords.longitude.toFixed(5)},()=>alert('Location not available. Type it in.'));
+$('kml').onclick=()=>download('villages.kml','<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'+shown().map(d=>`<Placemark><name>${esc(d.name)}</name><description>${esc(`${d.village}, ${d.job}. Members: ${d.mem}. ${d.vehicle} ${d.reg}`)}</description><Point><coordinates>${Number(d.lng)},${Number(d.lat)}</coordinates></Point></Placemark>`).join('')+'</Document></kml>','application/vnd.google-earth.kml+xml');
+$('backup').onclick=()=>download('households-backup.json',JSON.stringify(data),'application/json');
+$('restore').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d))throw 0;
+  if(confirm('Replace current records with this backup?')){data=d;save();villages();render()}}catch(x){alert('This is not a valid backup file.')}e.target.value=''};
+villages();render();
+</script>
+</body>
+</html>
